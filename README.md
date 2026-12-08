@@ -254,6 +254,8 @@ The repository-root `render.yaml` Blueprint creates the public gateway, four pri
 
 During the first Blueprint sync, provide the requested secrets in Render (do not commit them): `MONGODB_URI` for each backend service, `FIREBASE_SERVICE_ACCOUNT_JSON` for auth (the full service-account JSON), the agent provider/search/storage keys, Razorpay keys, and `FRONTEND_URL` for the deployed frontend origin. Configure `SMTP_URL` if OTP email is enabled. Allow the Render services' outbound IPs in your MongoDB provider's network access rules. Redis is wired automatically through Render's private network.
 
+Set `BILLING_INTERNAL_TOKEN` to a long random secret in Render and in both local auth and billing `.env` files. Auth uses it to reject public requests to the internal plan-credit update endpoint.
+
 Deploy the frontend separately and set its `VITE_SERVER_URL` to the public gateway URL, for example `https://alpha-ai-gateway.onrender.com`. The cloud agent runs the bundled MCP server inside its container; it cannot access a developer's local desktop workspace or `host.docker.internal`.
 
 ---

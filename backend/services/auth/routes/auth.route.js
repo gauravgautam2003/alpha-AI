@@ -3,6 +3,20 @@ import { deductCredits, login, logout, requestOtp, updateUserPayment, verifyOtp 
 
 const router = express.Router();
 
+const requireBillingService = (req, res, next) => {
+    const expectedToken = process.env.BILLING_INTERNAL_TOKEN;
+    const receivedToken = req.get("x-billing-internal-token");
+
+    if (!expectedToken) {
+        return res.status(503).json({ message: "Billing service authentication is not configured" });
+    }
+    if (!receivedToken || receivedToken !== expectedToken) {
+        return res.status(403).json({ message: "Forbidden" });
+    }
+
+    next();
+};
+
 router.post("/request-otp", requestOtp);
 router.post("/verify-otp", verifyOtp);
 
@@ -28,7 +42,7 @@ router.post("/logout", logout);
  * @type public
  */
 
-router.post("/update-plan", updateUserPayment);
+router.post("/update-plan", requireBillingService, updateUserPayment);
 
 /**
  * @name deductCredits

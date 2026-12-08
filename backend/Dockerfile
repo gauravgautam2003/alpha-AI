@@ -27,6 +27,6 @@ COPY backend/shared ./backend/shared
 COPY mcp-server/src ./mcp-server/src
 COPY backend/start-all.js ./backend/start-all.js
 
-EXPOSE 10000
+EXPOSE 8000 10000
 
 CMD ["node", "backend/start-all.js"]

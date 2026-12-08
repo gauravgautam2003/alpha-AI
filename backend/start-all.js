@@ -3,21 +3,38 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const backendRoot = path.dirname(fileURLToPath(import.meta.url));
-const gatewayPort = process.env.PORT || "10000";
+const gatewayPort = process.env.PORT || "8000";
+const authPort = process.env.AUTH_PORT || "8001";
+const chatPort = process.env.CHAT_PORT || "8002";
+const agentPort = process.env.AGENT_PORT || "8003";
+const billingPort = process.env.BILLING_PORT || "8004";
 const services = [
-    { name: "auth", directory: "services/auth", port: "8001" },
-    { name: "chat", directory: "services/chat", port: "8002" },
-    { name: "agent", directory: "services/agent", port: "8003" },
-    { name: "billing", directory: "services/billing", port: "8004" },
+    { name: "auth", directory: "services/auth", port: authPort },
+    { name: "chat", directory: "services/chat", port: chatPort },
+    {
+        name: "agent",
+        directory: "services/agent",
+        port: agentPort,
+        env: {
+            AUTH_SERVICE: `127.0.0.1:${authPort}`,
+            CHAT_SERVICE: `127.0.0.1:${chatPort}`,
+        },
+    },
+    {
+        name: "billing",
+        directory: "services/billing",
+        port: billingPort,
+        env: { AUTH_SERVICE: `127.0.0.1:${authPort}` },
+    },
     {
         name: "gateway",
         directory: "gateway",
         port: gatewayPort,
         env: {
-            AUTH_SERVICE: "127.0.0.1:8001",
-            CHAT_SERVICE: "127.0.0.1:8002",
-            AGENT_SERVICE: "127.0.0.1:8003",
-            BILLING_SERVICE: "127.0.0.1:8004",
+            AUTH_SERVICE: `127.0.0.1:${authPort}`,
+            CHAT_SERVICE: `127.0.0.1:${chatPort}`,
+            AGENT_SERVICE: `127.0.0.1:${agentPort}`,
+            BILLING_SERVICE: `127.0.0.1:${billingPort}`,
         },
     },
 ];

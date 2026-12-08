@@ -94,6 +94,9 @@ services:
       - key: RAZORPAY_KEY_SECRET
         sync: false
 
+      - key: BILLING_INTERNAL_TOKEN
+        sync: false
+
       # Frontend
       - key: FRONTEND_URL
         sync: false

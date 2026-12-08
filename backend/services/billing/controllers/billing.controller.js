@@ -60,12 +60,23 @@ export const verifyPayment = async (req, res) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body
 
+        if (![razorpay_order_id, razorpay_payment_id, razorpay_signature].every((value) => typeof value === "string" && value.trim())) {
+            return res.status(400).json({ message: "Missing payment verification details", success: false });
+        }
+
         const generateSignature = crypto
             .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
             .update(`${razorpay_order_id}|${razorpay_payment_id}`)
             .digest("hex")
 
-        if (generateSignature !== razorpay_signature) {
+        const receivedSignature = razorpay_signature.trim();
+        const signatureMatches = /^[a-f\d]{64}$/i.test(receivedSignature) &&
+            crypto.timingSafeEqual(
+                Buffer.from(generateSignature, "hex"),
+                Buffer.from(receivedSignature, "hex")
+            );
+
+        if (!signatureMatches) {
             return res.status(400).json({
                 message: "Payment Verification Failed",
                 success: false
@@ -81,15 +92,34 @@ export const verifyPayment = async (req, res) => {
             })
         }
 
-        payment.status = "paid"
-        payment.paymentId = razorpay_payment_id
-        await payment.save()
+        const authenticatedUserId = req.headers["x-user-id"];
+        if (!authenticatedUserId || String(payment.userId) !== String(authenticatedUserId)) {
+            return res.status(403).json({ message: "This payment order belongs to another user", success: false });
+        }
+
+        if (payment.status === "paid") {
+            return res.status(200).json({
+                message: "Payment already verified",
+                success: true,
+                plan: payment.plan,
+                credits: payment.credits
+            });
+        }
 
         await axios.post(`${process.env.AUTH_SERVICE}/update-plan`, {
             userId: payment.userId,
             plan: payment.plan,
-            credits: payment.credits
+            credits: payment.credits,
+            orderId: payment.orderId
+        }, {
+            headers: {
+                "x-billing-internal-token": process.env.BILLING_INTERNAL_TOKEN
+            }
         })
+
+        payment.status = "paid"
+        payment.paymentId = razorpay_payment_id
+        await payment.save()
 
         return res.status(200).json({
             message: "Payment verified",

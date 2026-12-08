@@ -69,6 +69,44 @@ class WebSocketClientTransport {
         });
     }
 
+    async startWorkspace(workspacePath) {
+        if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+            throw new Error("Desktop MCP bridge connection is not open.");
+        }
+
+        await new Promise((resolve, reject) => {
+            const socket = this.socket;
+            const onMessage = (event) => {
+                let message;
+                try {
+                    message = JSON.parse(String(event.data));
+                } catch {
+                    return;
+                }
+
+                if (message.type === "workspace:started") {
+                    cleanup();
+                    resolve();
+                } else if (message.type === "error") {
+                    cleanup();
+                    reject(new Error(message.error || "Unable to start the local MCP server."));
+                }
+            };
+            const onClose = () => {
+                cleanup();
+                reject(new Error("Desktop MCP bridge closed while starting the workspace."));
+            };
+            const cleanup = () => {
+                socket.removeEventListener("message", onMessage);
+                socket.removeEventListener("close", onClose);
+            };
+
+            socket.addEventListener("message", onMessage);
+            socket.addEventListener("close", onClose);
+            socket.send(JSON.stringify({ type: "workspace:start", workspacePath }));
+        });
+    }
+
     async send(message) {
         if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
             throw new Error("Desktop MCP bridge connection is not open.");
@@ -89,10 +127,15 @@ class WebSocketClientTransport {
 export async function connectMCP(
     workspacePath = null
 ) {
+    // Preserve Windows paths sent to the desktop bridge. The agent may run in
+    // Linux/Docker, where path.resolve would rewrite `C:\\...` into a Linux path.
+    const bridgeUrl = process.env.MCP_BRIDGE_URL?.trim();
     const targetWorkspace =
         typeof workspacePath === "string" &&
         workspacePath.trim()
-            ? path.resolve(workspacePath.trim())
+            ? bridgeUrl
+                ? workspacePath.trim()
+                : path.resolve(workspacePath.trim())
             : null;
 
     if (client && transport) {
@@ -133,8 +176,6 @@ export async function connectMCP(
     // The agent can run inside Docker, but the selected workspace and VS Code
     // terminal are on Windows. In that deployment it must use Electron's local
     // MCP bridge instead of spawning a Linux MCP process in the container.
-    const bridgeUrl = process.env.MCP_BRIDGE_URL?.trim();
-
     const nextTransport = bridgeUrl
         ? new WebSocketClientTransport(bridgeUrl)
         : new StdioClientTransport({
@@ -144,6 +185,16 @@ export async function connectMCP(
             env,
             stderr: "pipe",
         });
+
+    if (bridgeUrl && targetWorkspace) {
+        try {
+            await nextTransport.start();
+            await nextTransport.startWorkspace(targetWorkspace);
+        } catch (error) {
+            await nextTransport.close().catch(() => {});
+            throw error;
+        }
+    }
 
     nextTransport.onclose = () => {
         if (transport === nextTransport) {

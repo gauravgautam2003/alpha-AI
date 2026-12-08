@@ -3,6 +3,7 @@ import { startMCPBridge, stopMCPBridge, startWorkspaceMCP } from "./mcpBridge.js
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import Store from "electron-store";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,6 +11,7 @@ const __dirname = path.dirname(__filename);
 const VSCODE_PATH = "C:\\Users\\This PC\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe";
 
 let mainWindow = null;
+const store = new Store();
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -72,6 +74,7 @@ ipcMain.handle(
         }
 
         const selectedPath = result.filePaths[0];
+        store.set("workspacePath", selectedPath);
         startWorkspaceMCP(selectedPath);
 
         try {
@@ -141,6 +144,15 @@ app.whenReady().then(() => {
 
     // Start local WebSocket MCP bridge
     startMCPBridge(18765);
+
+    const savedWorkspace = store.get("workspacePath");
+    if (typeof savedWorkspace === "string" && savedWorkspace.trim()) {
+        try {
+            startWorkspaceMCP(savedWorkspace);
+        } catch (error) {
+            console.error("Failed to restore the selected workspace MCP server:", error);
+        }
+    }
 
     app.on("activate", () => {
         if (BrowserWindow.getAllWindows().length === 0) {

@@ -35,6 +35,10 @@ const userSchema = new mongoose.Schema({
         type: Number,
         default: 100
     },
+    processedPaymentOrders: {
+        type: [String],
+        default: []
+    },
     planExpiresAt: Date
 }, {
     timestamps: true

@@ -3,26 +3,19 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import connectDB from "./config/db.js";
 import router from "./routes/auth.route.js";
-import dns from "dns";
 
-dns.setServers(["8.8.4.4", "8.8.8.8"]);
-
-const PORT = process.env.PORT || 5001
-
+const PORT = process.env.PORT || 5001;
 const app = express();
+
 app.use(express.json());
 app.use(cookieParser());
-app.use("/", router)
+app.use("/", router);
 
+app.get("/", (_req, res) => {
+    return res.status(200).json({ message: "welcome to authentication service" });
+});
 
-app.get("/", (req, res) => {
-    return res.status(200).json({
-        message: "welcome to authentication service"
-    })
-})
-
-await connectDB();
-
-app.listen(PORT, function () {
+app.listen(PORT, () => {
     console.log(`auth server is running on port: ${PORT}`);
-})
+    connectDB().catch((error) => console.error(`auth database unavailable: ${error.message}`));
+});

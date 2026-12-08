@@ -303,33 +303,66 @@ export const logout = async (req, res) => {
 
 export const updateUserPayment = async (req, res) => {
     try {
-        const { plan, credits, userId } = req.body
-        const user = await User.findById(userId)
+        const { plan, credits, userId, orderId } = req.body;
+        const expectedCredits = { starter: 500, pro: 1000 }[plan];
 
-        if (!user) {
-            return res.status(404).json({
-                message: "User Not Found",
+        if (!userId || !orderId || !expectedCredits || Number(credits) !== expectedCredits) {
+            return res.status(400).json({
+                message: "Invalid payment upgrade details",
                 success: false
-            })
+            });
         }
 
-        user.plan = plan
-        user.credits += credits
-        user.totalCredits += credits
-        user.planExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-        await user.save()
+        // Atomic order-level idempotency: retries after a timeout can safely
+        // complete verification without applying the same credits twice.
+        let user = await User.findOneAndUpdate(
+            {
+                _id: userId,
+                processedPaymentOrders: { $ne: orderId }
+            },
+            {
+                $set: {
+                    plan,
+                    planExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+                },
+                $inc: {
+                    credits: expectedCredits,
+                    totalCredits: expectedCredits
+                },
+                $addToSet: { processedPaymentOrders: orderId }
+            },
+            { new: true, runValidators: true }
+        );
+
+        if (!user) {
+            user = await User.findById(userId);
+            if (!user) {
+                return res.status(404).json({
+                    message: "User Not Found",
+                    success: false
+                });
+            }
+            if (!user.processedPaymentOrders?.includes(orderId)) {
+                return res.status(409).json({
+                    message: "Payment upgrade could not be applied",
+                    success: false
+                });
+            }
+        }
 
         const sessionId = await redis.get(`user-session:${user?._id}`)
-        await redis.set(`session:${sessionId}`, JSON.stringify({
-            userId: user._id,
-            name: user.name,
-            email: user.email,
-            avatar: user.avatar,
-            plan: user.plan,
-            credits: user.credits,
-            totalCredits: user.totalCredits,
-            planExpiresAt: user.planExpiresAt
-        }), "EX", 7 * 24 * 60 * 60);
+        if (sessionId) {
+            await redis.set(`session:${sessionId}`, JSON.stringify({
+                userId: user._id,
+                name: user.name,
+                email: user.email,
+                avatar: user.avatar,
+                plan: user.plan,
+                credits: user.credits,
+                totalCredits: user.totalCredits,
+                planExpiresAt: user.planExpiresAt
+            }), "EX", 7 * 24 * 60 * 60);
+        }
 
         return res.status(200).json({
             success: true

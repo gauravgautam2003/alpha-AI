@@ -20,19 +20,21 @@ export const router = async (state) => {
         }
     }
 
-    // Workspace attached without file -> route to coding agent
-    if (state.workspacePath) {
-        return {
-            ...state,
-            agent: "coding"
-        };
-    }
-
-    // Uploaded files must use their reader/analyzer, even if the UI mode is PDF or Image.
+    // An explicitly selected mode takes precedence over the saved workspace.
+    // Only Coding should use the local MCP bridge; other agents can run while
+    // a workspace is selected without opening an MCP connection.
     if (state.agent && state.agent !== "auto") {
         return {
             ...state,
             agent: state.agent
+        };
+    }
+
+    // In Auto mode, an attached workspace means the user wants local coding.
+    if (state.workspacePath) {
+        return {
+            ...state,
+            agent: "coding"
         };
     }
 
