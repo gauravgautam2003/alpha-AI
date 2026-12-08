@@ -38,7 +38,7 @@ const sendOtpEmail = async (email, otp) => {
     const transporter = nodemailer.createTransport(process.env.SMTP_URL || {
         host: process.env.SMTP_HOST,
         port: Number(process.env.SMTP_PORT || 587),
-        secure: process.env.SMTP_SECURE === "true",
+        secure: process.env.SMTP_SECURE === "false",
         auth: {
             user: process.env.SMTP_USER,
             pass: process.env.SMTP_PASSWORD
